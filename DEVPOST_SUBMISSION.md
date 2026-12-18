@@ -37,7 +37,7 @@ Apps for Software Teams
 
 ## Inspiration
 
-Teams record *what* they are doing in Jira, but rarely *why* they decided it. Six months after `PAY-412` is written, the reasoning lives in a Confluence page nobody can find, a meeting note from last year, and the memory of someone who may have left the team. The result is repeated debates and rebuilding options that were already rejected.
+Teams record *what* they are doing in Jira, but rarely *why* they decided it. Months after an issue like `PAY-412` is written, the reasoning lives in a Confluence page nobody can find, a meeting note from last year, and the memory of someone who may have left the team. The result is repeated debates and rebuilding options that were already rejected.
 
 Codegeist 2026 asks for tools that give teams shared understanding of "what's already been decided". We wanted to answer the question a developer actually asks when opening an old issue: **"Why is this like this — and who should I ask?"** — without spending a cent on LLM calls.
 
