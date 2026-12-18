@@ -150,7 +150,7 @@ Evidence: `manifest.yml` modules `rovo:agent` (`decision-finder`), `rovo:skill` 
 
 > "The same three actions are exposed through a `rovo:mcp` module at `https://mcp.atlassian.com/forge/<judge-app-id>`, and we publish an open-source `SKILL.md` so Claude Code and Cursor users get the workflow out of the box."
 
-Evidence: `manifest.yml` module `rovo:mcp` (`dt-mcp`, `tools: [get-decision-trail, search-decisions, record-decision]`); `src/core/mcpTools.js` tool schemas + validation; `mcp/SKILL.md` at `https://github.com/cjsdudwls1/decision-trail`; demo video scene at 1:40–2:20 shows `claude mcp add`, OAuth, and tool calls.
+Evidence: `manifest.yml` module `rovo:mcp` (`dt-mcp`, `tools: [get-decision-trail, search-decisions, record-decision]`); `src/core/mcpTools.js` tool schemas + validation; `mcp/SKILL.md` at `https://github.com/cjsdudwls1/decision-trail`; demo video scene at 1:40–2:20 shows `claude mcp add`, the `/mcp` connection check, and a `get_decision_trail` tool call (the one-time OAuth consent is completed before recording).
 
 ### Best apps with Teamwork Graph integration
 
@@ -172,7 +172,7 @@ Placeholders: `<demo-video-url>`
 
 | Time | Screen | Narration point |
 | --- | --- | --- |
-| 0:00–0:20 | Jira issue `PAY-412` | "A six-month-old issue. Before changing it, we need to know why it was designed this way." |
+| 0:00–0:20 | Jira issue `PAY-412` | "This issue records what was built, but the why is scattered across comments and pages. Before changing it, we need to know why it was designed this way." |
 | 0:20–0:55 | Decision Trail panel → 30-second summary + 3-decision timeline | "Three clicks: decisions, evidence, sources, people — and why each one counts as a decision." |
 | 0:55–1:40 | Rovo chat with Decision Finder | Agent calls `get-decision-trail` / `search-decisions`, answers with sources and people |
 | 1:40–2:20 | Claude Code: `/mcp` → `get_decision_trail` | "AI outside Atlassian uses the same context through `rovo:mcp`." Show the tool call JSON |
