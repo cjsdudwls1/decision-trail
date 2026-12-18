@@ -1,0 +1,25 @@
+{
+  "name": "decision-trail",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Decision Trail — a Forge app that reconstructs why a Jira issue is the way it is, with sources and people, for Rovo, MCP clients, and the Jira issue panel.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node scripts/build-panel.mjs",
+    "build:panel": "node scripts/build-panel.mjs",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "@forge/api": "^8.6.1",
+    "@forge/resolver": "^2.0.2"
+  },
+  "devDependencies": {
+    "@forge/bridge": "^7.5.1",
+    "esbuild": "^0.28.2",
+    "yaml": "^2.9.1"
+  }
+}

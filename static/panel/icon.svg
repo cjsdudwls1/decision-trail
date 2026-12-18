@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Decision Trail">
+  <defs>
+    <linearGradient id="dt-g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0C66E4"/>
+      <stop offset="1" stop-color="#1F845A"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#dt-g)"/>
+  <path d="M17 45c0-9 7-11 15-15s12-6 12-12" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-dasharray="1 7"/>
+  <path d="M17 45c0-9 7-11 15-15s12-6 12-12" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" opacity="0.7"/>
+  <circle cx="17" cy="45" r="5.5" fill="#ffffff"/>
+  <circle cx="32" cy="30" r="4.5" fill="#ffffff"/>
+  <circle cx="44" cy="18" r="5.5" fill="#ffffff"/>
+  <circle cx="17" cy="45" r="2.2" fill="#0C66E4"/>
+  <circle cx="32" cy="30" r="1.8" fill="#1F845A"/>
+  <circle cx="44" cy="18" r="2.2" fill="#0C66E4"/>
+</svg>

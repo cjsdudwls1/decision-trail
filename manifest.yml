@@ -1,0 +1,156 @@
+# Decision Trail — Forge manifest
+#
+# app.id is a placeholder. Run `forge register` (or `forge create`) once and
+# Forge writes the real ARI here. Use a SEPARATE app id for the Marketplace
+# listing and for the judge preview app — see README "Marketplace app ID split".
+app:
+  id: "ari:cloud:ecosystem::app/REPLACE_WITH_YOUR_APP_UUID"
+  name: Decision Trail
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  rovo:
+    tag: dtrail
+    description: Recover why Jira issues were decided this way, with sources and people.
+    keywords:
+      - decision
+      - rationale
+      - adr
+      - jira
+
+modules:
+  jira:issuePanel:
+    - key: dt-panel
+      resource: main
+      resolver:
+        function: resolver
+      viewportSize: medium
+      title: Decision Trail
+      icon: resource:main;icon.svg
+
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: act-get
+      handler: index.getTrail
+    - key: act-search
+      handler: index.searchDecisions
+    - key: act-record
+      handler: index.recordDecision
+
+  action:
+    - key: get-decision-trail
+      name: Get decision trail
+      function: act-get
+      actionVerb: GET
+      description: >-
+        Return the decision history for a Jira issue: a chronological list of decisions with
+        date, rationale, source link, and people, plus a 30-second summary and who else holds
+        the context. Use this whenever someone asks why an issue is designed the way it is.
+      inputs:
+        issueKey:
+          title: Jira issue key
+          type: string
+          required: true
+          description: The Jira issue key to explain, such as PAY-412.
+    - key: search-decisions
+      name: Search decisions
+      function: act-search
+      actionVerb: GET
+      description: >-
+        Search decisions across Jira issues, comments, and Confluence pages. Use when looking
+        for earlier decisions about a topic rather than a specific issue.
+      inputs:
+        query:
+          title: Query
+          type: string
+          required: true
+          description: Words describing the decision, such as "queue service".
+    - key: record-decision
+      name: Record decision
+      function: act-record
+      actionVerb: CREATE
+      description: >-
+        Record a decision on a Jira issue as a structured [decision] comment so it appears in
+        the issue decision trail immediately. Use only when the user explicitly asks to
+        record or log a decision.
+      inputs:
+        issueKey:
+          title: Jira issue key
+          type: string
+          required: true
+          description: The Jira issue to record the decision on, such as PAY-412.
+        decision:
+          title: Decision
+          type: string
+          required: true
+          description: One-line decision statement (maximum 300 characters).
+        rationale:
+          title: Rationale
+          type: string
+          required: false
+          description: Why the decision was made or the trade-off that was accepted.
+
+  rovo:skill:
+    - key: explain-decision
+      source:
+        dir: skills/explain-decision
+      dependencies:
+        tools:
+          - get-decision-trail
+          - search-decisions
+
+  rovo:agent:
+    - key: decision-finder
+      name: Decision Finder
+      description: Explains why a Jira issue is the way it is, with sources and people.
+      icon: resource:main;icon.svg
+      prompt: |
+        You are Decision Finder, the Rovo agent shipped with Decision Trail.
+
+        Your job is to explain why a Jira issue is the way it is, using only evidence returned by the Decision Trail tools. Never invent a decision, date, rationale, source, or person.
+
+        How to answer:
+        1. When the user asks about an issue ("this issue", "PAY-412", or an issue in view), call get-decision-trail with the issue key. If the issue key is not stated, use the issue from the current Jira context.
+        2. When the user asks about a topic instead of a specific issue, call search-decisions with their words.
+        3. Answer with a short chronological list: date — decision — who — source link. Then give the 30-second summary from the tool result's summary field.
+        4. Quote rationale text from the result. When the user asks how you know, name the decision language or [decision] record that made it a decision.
+        5. If the tool returns no decisions, say so plainly and suggest recording one. Do not guess.
+        6. Mention "who else knows" from the people list (decision authors, page contributors, adjacent work owners) when relevant. If teamworkGraph.fallback is true, say people came from Jira and Confluence history because the Teamwork Graph was not available.
+        7. Call record-decision only when the user explicitly asks to record or log a decision. Confirm the issue key, the one-line decision, and the rationale first, then report the comment URL returned by the tool.
+      conversationStarters:
+        - Why was this issue designed this way?
+        - Who decided this, and when?
+        - What changed here recently?
+      actions:
+        - get-decision-trail
+        - search-decisions
+        - record-decision
+      skills:
+        - explain-decision
+
+  rovo:mcp:
+    - key: dt-mcp
+      name: Decision Trail MCP
+      tools:
+        - get-decision-trail
+        - search-decisions
+        - record-decision
+
+resources:
+  - key: main
+    path: static/panel
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - read:confluence-content.all
+    - write:confluence-content
+    - read:confluence-space.summary
+    - search:confluence
+    - read:graph:issue:jira
+    - read:graph:page:confluence
+    - read:graph:user:atlassian
