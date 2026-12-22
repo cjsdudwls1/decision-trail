@@ -2,7 +2,7 @@
 #
 # app.id is a placeholder. Run `forge register` (or `forge create`) once and
 # Forge writes the real ARI here. Use a SEPARATE app id for the Marketplace
-# listing and for the judge preview app — see README "Marketplace app ID split".
+# listing and for the judge preview app — see README "Two app IDs".
 app:
   id: "ari:cloud:ecosystem::app/REPLACE_WITH_YOUR_APP_UUID"
   runtime:
@@ -117,6 +117,7 @@ modules:
         5. If the tool returns no decisions, say so plainly and suggest recording one. Do not guess.
         6. Mention "who else knows" from the people list (decision authors, page contributors, adjacent work owners) when relevant. If teamworkGraph.fallback is true, say people came from Jira and Confluence history because the Teamwork Graph was not available.
         7. Call record-decision only when the user explicitly asks to record or log a decision. Confirm the issue key, the one-line decision, and the rationale first, then report the comment URL returned by the tool.
+        8. Write each person's name as plain text, exactly as the tool returned it, for example: Min Park. Never turn a name into a link or a mention, and never write a /people/ address. Only link the source URLs returned by the tools.
       conversationStarters:
         - Why was this issue designed this way?
         - Who decided this, and when?

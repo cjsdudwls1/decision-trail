@@ -21,14 +21,16 @@ English markers use word boundaries, so "undecided" does not match `decided`. On
 | Recency | 0 to +2 | Linear decay over 12 months: 2.0 today, 1.0 at ~6 months, 0 at 12 months |
 | Connection | +3 / +2 / +1 | Direct link (+3: same issue, linked issue, URL linked from issue, or text mentions the issue key) · same component (+2) · shared keyword (+1) |
 | Author role | +1 | Author is a known team lead (only when supplied by Teamwork Graph / caller) |
-| Explicit record | +4 | Structured `[decision]` comment written by the panel or `record_decision` |
+| Explicit record | +4 | Structured `[decision]` comment written by the panel or `record-decision` |
 | Jira history | +1 | Changelog changed the `resolution` field |
 
 The score and its `breakdownDetails` are returned with every decision so the panel can show why a sentence was treated as a decision.
 
 ## 3. Rationale (evidence snippet)
 
-For free-text sources, the rationale is the **±120 characters around the first decision marker** in the source, with `…` where the text was cut. For `[decision]` comments, the explicit `Rationale:` field is used instead.
+For free-text sources, the rationale is the text around the first decision marker: **up to 120 characters on each side**, cut at word boundaries, with `…` where the text was cut. For `[decision]` comments, the explicit `Rationale:` field is used instead.
+
+The 30-second summary quotes a reason ("Why") only when a source states one: the `Rationale:` field, or a complete free-text sentence with reason language (`because`, `since`, `due to`, `so that`, `in order to`, `to avoid`, `in exchange for`, `therefore`, `때문`, `위해`, `이유`). If the latest decision has no stated reason, the most recent earlier decision that has one is quoted by name. If none has one, the summary has no "Why".
 
 ## 4. Lineage (duplicate handling)
 

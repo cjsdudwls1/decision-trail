@@ -51,7 +51,7 @@ export function createHandlers({ adapters, now, logger } = {}) {
     logger
   });
 
-  /** Rovo action `get-decision-trail` and MCP tool `get_decision_trail`. */
+  /** Rovo action and MCP tool `get-decision-trail`. */
   async function getTrail(payload = {}, context = {}) {
     const invocationContext = {
       ...(context ?? {}),
@@ -62,14 +62,14 @@ export function createHandlers({ adapters, now, logger } = {}) {
     });
   }
 
-  /** Rovo action `search-decisions` and MCP tool `search_decisions`. */
+  /** Rovo action and MCP tool `search-decisions`. */
   async function searchDecisions(payload = {}, context = {}) {
     const options = { context: context ?? {} };
     if (Number.isInteger(payload?.limit)) options.limit = payload.limit;
     return service.searchDecisions(payload?.query, options);
   }
 
-  /** Rovo action `record-decision` and MCP tool `record_decision`. */
+  /** Rovo action and MCP tool `record-decision`. */
   async function recordDecision(payload = {}, context = {}) {
     return service.recordDecision(
       {

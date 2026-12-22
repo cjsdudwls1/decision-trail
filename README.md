@@ -7,7 +7,7 @@ Decision Trail is a Forge app for Atlassian Codegeist 2026 that reconstructs the
 - **No LLM calls, no Forge LLM credits** — extraction is a transparent, rule-based heuristic (`src/core/decisionExtractor.js`).
 - **No Forge KVS / Forge Storage** — recorded decisions live in a structured Jira comment (`[decision] …`) plus an issue entity property.
 - **Teamwork Graph with a REST fallback** — if graph scopes are missing, the app still works and says it used Jira/Confluence history instead.
-- **One app, four Codegeist bonus tracks** — `rovo:agent` + `rovo:skill` + `action` modules, `rovo:mcp`, Teamwork Graph consumption, and a free Marketplace listing (with a separate judge-preview app id; see below).
+- **One app, one engine, three surfaces** — `jira:issuePanel`, `rovo:agent` + `rovo:skill` + `action` modules, and `rovo:mcp` all call the same functions, with Teamwork Graph queries behind "Who else knows?".
 
 ---
 
@@ -17,7 +17,7 @@ Decision Trail is a Forge app for Atlassian Codegeist 2026 that reconstructs the
 | --- | --- |
 | **Jira issue panel** (Custom UI, `jira:issuePanel`) | 30-second summary · decision timeline (top 3, oldest → newest) with date, one-line decision, evidence/rationale snippet, source link, people, reconfirmations, and an explainable score breakdown · "Who else knows?" · "Record a decision" form · "Load demo data" |
 | **Rovo agent "Decision Finder"** (`rovo:agent`) + reusable **skill** `explain-decision` (`rovo:skill`) | Ask "Why was this issue designed this way?" in Jira chat. The agent calls `get-decision-trail`, cites sources and people, and only records a decision when explicitly asked |
-| **MCP tools** (`rovo:mcp`) | `get_decision_trail`, `search_decisions`, `record_decision` in Claude Code, Cursor, or any MCP-compatible client |
+| **MCP tools** (`rovo:mcp`) | `get-decision-trail`, `search-decisions`, `record-decision` in Claude Code, Cursor, or any MCP-compatible client |
 | **Rovo actions** (`action`) | `get-decision-trail` (GET), `search-decisions` (GET), `record-decision` (CREATE) |
 
 Recording a decision writes this Jira comment and updates the `decision-trail` issue entity property:
@@ -39,7 +39,7 @@ It appears in the trail immediately (explicit records receive the strongest scor
 Jira issue panel / Rovo agent / MCP client
         │
         ▼
-src/handlers.js  (shared handlers + MCP toolset)
+src/handlers.js  (shared handlers)
         │
         ▼
 src/core/decisionService.js
@@ -76,12 +76,12 @@ Score (all components are returned in `scoreBreakdown` and rendered in the panel
 | Recency | 0 … +2 | Linear decay over 12 months (2.0 today, 0 at 12 months) |
 | Connection to the issue | +3 / +2 / +1 | Direct link (same issue, linked issue, URL linked from the issue, or text mentions the issue key) · same component · shared keyword |
 | Author role | +1 | Author is a team lead (when Teamwork Graph / caller supplies it) |
-| Explicit record | +4 | `[decision]` comment written by the panel or `record_decision` |
+| Explicit record | +4 | `[decision]` comment written by the panel or `record-decision` |
 | Jira history event | +1 | Changelog changed the `resolution` field |
 
-- **Evidence / rationale**: ±120 characters around the first decision marker (free text) or the explicit `Rationale:` field (`[decision]` comments).
+- **Evidence / rationale**: up to 120 characters on each side of the first decision marker, cut at word boundaries (free text), or the explicit `Rationale:` field (`[decision]` comments).
 - **Lineage**: the same sentence (normalised) found in several sources keeps the earliest occurrence as the original decision and attaches later occurrences as `reaffirmations` / `reconfirmedCount`. A leading `Decision:` field label is stripped so an ADR line and a meeting-note line de-duplicate correctly.
-- **Output**: de-duplicated, ranked by score (ties: newer first), top 3 kept, returned oldest → newest for the timeline. `summary` is generated deterministically from those three.
+- **Output**: de-duplicated, ranked by score (ties: newer first), top 3 kept, returned oldest → newest for the timeline. `summary` is generated deterministically from those three; its "Why" quotes a stated reason (a `Rationale:` field or a complete sentence with words such as "because") and is left out when no source gives one.
 - **Bounded reads**: up to 100 comments, 100 changelog entries, 6 Confluence pages, 5 Teamwork Graph page queries per request.
 
 More detail: [`skills/explain-decision/references/evidence-and-scoring.md`](skills/explain-decision/references/evidence-and-scoring.md).
@@ -108,7 +108,7 @@ More detail: [`skills/explain-decision/references/evidence-and-scoring.md`](skil
 ## 3. Project structure
 
 ```
-codegeist-2026-decision-trail/
+decision-trail/
 ├── manifest.yml                      Forge manifest (issue panel, functions, actions, agent, skill, MCP, scopes)
 ├── package.json                      @forge/api, @forge/resolver (+ esbuild, @forge/bridge, yaml for dev)
 ├── src/
@@ -119,7 +119,7 @@ codegeist-2026-decision-trail/
 │       ├── decisionExtractor.js      deterministic extraction, scoring, lineage, summary
 │       ├── decisionService.js        orchestration: trail, search, record, demo data
 │       ├── people.js                 "Who else knows?" merge + fallback
-│       ├── mcpTools.js               MCP tool schemas, validation, CallToolResult dispatcher
+│       ├── mcpTools.js               MCP tool contract mirrored from the manifest (used by the tests)
 │       ├── demoData.js               demo issue/comments/Confluence pages
 │       └── text.js                   ADF/HTML→text, text→ADF, truncation, safe URLs
 ├── static/panel/
@@ -134,7 +134,7 @@ codegeist-2026-decision-trail/
 ├── mcp/SKILL.md                      open-source skill for external MCP clients (Claude Code, Cursor)
 ├── scripts/build-panel.mjs           esbuild script
 ├── tests/                            node --test suites + in-memory Jira/Confluence/TWG fake
-└── DEVPOST_SUBMISSION.md             English Devpost submission draft (placeholders marked)
+└── DEVPOST_SUBMISSION.md             text submitted to Devpost for Codegeist 2026
 ```
 
 ---
@@ -168,7 +168,7 @@ You need an Atlassian Cloud developer site (`https://<your-site>.atlassian.net`)
 ```bash
 npm install -g @forge/cli        # or prefix commands with: npx @forge/cli
 forge login                      # log in with your Atlassian account
-cd codegeist-2026-decision-trail
+git clone https://github.com/cjsdudwls1/decision-trail.git && cd decision-trail
 forge register                   # creates the app and writes the real app.id into manifest.yml
                                  # (or `forge create` and paste this manifest/code)
 forge lint                       # validates scopes and module declarations
@@ -213,9 +213,9 @@ External MCP exposure is **off by default** and must be turned on by a site or o
    ```
 
    Then run `/mcp`, approve the OAuth 2.1 consent screen, select the site, and call:
-   - `get_decision_trail { "issueKey": "PAY-412" }`
-   - `search_decisions { "query": "queue service", "limit": 10 }`
-   - `record_decision { "issueKey": "PAY-412", "decision": "…", "rationale": "…" }`
+   - `get-decision-trail { "issueKey": "PAY-412" }`
+   - `search-decisions { "query": "queue service" }`
+   - `record-decision { "issueKey": "PAY-412", "decision": "…", "rationale": "…" }`
 
 4. Rovo Studio custom agents can also add the same tools without an external client.
 
@@ -223,38 +223,33 @@ The open-source skill for external clients is [`mcp/SKILL.md`](mcp/SKILL.md).
 
 ---
 
-## 6. Marketplace app ID split (required for the free listing bonus)
+## 6. Two app IDs: installation link and Marketplace listing
 
-**The trap:** apps that have been submitted for Marketplace listing **cannot be shared via installation link** anymore (Atlassian distribution docs). But Codegeist judges need an installation link, and the Marketplace bonus needs a listing submission (review ticket). Run the app under **two app IDs**:
+An app that has been submitted for a Marketplace listing can no longer be shared through an installation link. To keep both options open, the same code runs under two app IDs:
 
-| | App A — `Decision Trail` | App B — `Decision Trail (Judge Preview)` |
+| | `Decision Trail (Judge Preview)` | `Decision Trail` |
 | --- | --- | --- |
-| Purpose | Marketplace listing (free) → review ticket | Judge installation link, demo video, MCP endpoint |
-| `app.id` | `ari:cloud:ecosystem::app/<uuid-A>` | `ari:cloud:ecosystem::app/<uuid-B>` |
-| Licensing | none (free app) | none (unlicensed) |
-| Install | your dev site | judges' sites via Sharing link |
-| MCP URL | not shared | `https://mcp.atlassian.com/forge/<uuid-B>` |
+| Purpose | Installation link, demo video, MCP endpoint | Reserved for a free Marketplace listing |
+| Status | In use for Codegeist 2026 | Deployed; listing not submitted yet |
+| MCP URL | `https://mcp.atlassian.com/forge/af217c00-3cfb-426e-afd2-9df16fcf0c08` | not shared |
 
-Steps:
+To set this up for your own copy:
 
-1. **App A (listing)**: register a new app (`forge register` from the clean repo copy, or Developer Console), keep the real app id in your local working copy, deploy, install on your site, then submit the free listing in the Developer Console (Marketplace → Listing). Record the review ticket, e.g. **`ATC-xxxxx`**. Do not add a `license` field or multi-product `compatibility` — free Marketplace listings must be single-product.
-2. **App B (judge preview)**: copy this project to a second folder **without `.forge/`** (or simply replace `app.id` in a second working copy). Run `forge register` to create a second app, confirm `manifest.yml` has the new id, `forge deploy`, then `forge install --site your-site.atlassian.net --product Jira`. In Developer Console → app B → **Distribution → Sharing**, enable the sharing settings and copy the **installation link**. Keep app B unlicensed.
-3. Verify that app B's installation link works while logged out/incognito, and that the judge can install and open the issue panel.
-4. Put app B's id (UUID) in the Devpost MCP instructions and the open-source SKILL.md placeholder:
-   `https://mcp.atlassian.com/forge/<uuid-B>`
-5. Record both placeholders in `DEVPOST_SUBMISSION.md`: review ticket `<ATC-xxxxx>` and app B UUID `<judge-app-id>`.
+1. Copy the project to a second folder without `.forge/`, run `forge register` in each folder, and check that each `manifest.yml` has its own `app.id`.
+2. Deploy both. For the app you want to share, open the Developer Console → **Distribution → Sharing** and copy the installation link. Never submit that app for a listing.
+3. Submit the other app under **Marketplace → Listing**.
 
-> Note: do **not** declare `app.compatibility` (multi-product) for the listing app in this repo. Multi-product compatible Forge apps with a required Atlassian app can only be listed as **paid** apps on Marketplace; Decision Trail is a free listing and therefore stays a single-product Jira app, with Confluence enrichment as an optional best-effort layer. If you want Confluence guaranteed in the judge environment, mention in the test notes that the app runs fully on Jira data and that Confluence pages are created only if Confluence is available to the installation.
+Do not declare `app.compatibility` (multi-product) for a free listing: multi-product Forge apps can only be listed as paid. Decision Trail therefore stays a single-product Jira app, with Confluence as an optional layer.
 
 ---
 
 ## 7. Tools reference
 
-| MCP tool | Manifest action key | Verb | Inputs | Output summary |
-| --- | --- | --- | --- | --- |
-| `get_decision_trail` | `get-decision-trail` | GET | `issueKey` | `issue`, `summary` (30-sec), `decisions[3]`, `people`, `teamworkGraph`, `sources`, `stats` |
-| `search_decisions` | `search-decisions` | GET | `query`, optional `limit` (1–50) | `query`, `count`, `results[]` (`issueKey`, `decision`, `rationale`, `date`, `score`, `sourceUrl`, `people`, `otherSources`) |
-| `record_decision` | `record-decision` | CREATE | `issueKey`, `decision`, optional `rationale` | `ok`, `commentId`, `url`, `recordedAt`, `recordedBy`, `propertySaved` |
+| Tool (= manifest action key) | Verb | Inputs | Output summary |
+| --- | --- | --- | --- |
+| `get-decision-trail` | GET | `issueKey` | `issue`, `summary` (30-sec), `decisions[3]`, `people`, `teamworkGraph`, `sources`, `stats` |
+| `search-decisions` | GET | `query` | `query`, `count`, up to 10 `results[]` (`issueKey`, `decision`, `rationale`, `date`, `score`, `sourceUrl`, `people`, `otherSources`) |
+| `record-decision` | CREATE | `issueKey`, `decision`, optional `rationale` | `ok`, `commentId`, `url`, `recordedAt`, `recordedBy`, `propertySaved` |
 
 Validation errors return clear messages (for example "not a valid Jira issue key", "Missing required input …") either as MCP `isError: true` results or rejected Rovo action calls.
 
@@ -263,7 +258,7 @@ Validation errors return clear messages (for example "not a valid Jira issue key
 ## 8. Known limitations
 
 - Heuristic markers are high-recall: rhetorical "we will …" sentences can become weak candidates (they lack labels/direct links and rank lower). The score breakdown makes this visible rather than hiding it.
-- Free-text rationale is a ±120-character evidence snippet, not a generated summary (there is no LLM). `[decision]` comments carry an explicit rationale field.
+- Free-text rationale is an evidence snippet of up to 120 characters on each side of the marker, not a generated summary (there is no LLM). `[decision]` comments carry an explicit rationale field.
 - Confluence page body hydration is limited to 6 pages and Teamwork Graph page contributor queries to 5 pages per request.
 - Teamwork Graph is in Preview: the curated query fields come from the published Preview schema (`confluencePageContributors`, `jiraWorkItemHierarchy`); if Atlassian changes them, the adapter fails soft and the REST fallback keeps the panel working.
 - The panel uses `@forge/bridge` bundled into `static/panel/app.bundle.js` (no build step needed at deploy time; rebuild with `npm run build` after editing `static/panel/src/app.js`).

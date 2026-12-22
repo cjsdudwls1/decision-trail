@@ -167,6 +167,26 @@ test('buildRationaleSnippet takes ±120 characters around the marker with ellips
   assert.ok(snippet.length <= 2 + 120 + 'decided'.length + 120 + 2);
 });
 
+test('buildRationaleSnippet never starts or ends inside a word', () => {
+  const text = [
+    'This demo issue links to the architecture decision record and the meeting notes in Confluence.',
+    'Context: the payments retry worker still calls the managed queue service. It is linked to the architecture decision record and the meeting notes.',
+    'We decided to keep idempotency keys for 24 hours instead of seven days while the migration is in progress.',
+    'Decision log: see the linked architecture decision record.'
+  ].join('\n');
+  const words = new Set(text.split(/\s+/));
+  const markerIndex = text.indexOf('decided');
+  for (let radius = 20; radius <= 200; radius += 1) {
+    const snippet = buildRationaleSnippet(text, markerIndex, 'decided'.length, radius);
+    for (const word of snippet.replace(/^…|…$/g, '').split(' ')) {
+      assert.ok(words.has(word), `radius ${radius} cut a word: "${word}"`);
+    }
+  }
+  // Text without spaces keeps the hard cut instead of losing the evidence.
+  const unspaced = '가'.repeat(200) + '결정' + '나'.repeat(200);
+  assert.equal(buildRationaleSnippet(unspaced, 200, 2, 120).length, 1 + 120 + 2 + 120 + 1);
+});
+
 test('structured [decision] comments parse, format, and score as explicit records', () => {
   const text = formatDecisionComment({
     decision: 'Drop the managed queue service',
@@ -342,6 +362,57 @@ test('extractTrailFromDocuments combines issue, comments, history and pages', ()
   assert.equal(result.decisions.length, 1);
   assert.equal(result.decisions[0].decision, 'Cap retry attempts at five');
   assert.equal(result.stats.totalCandidates, 1);
+});
+
+test('buildTrailSummary quotes only complete sentences that state a reason', () => {
+  const recorded = {
+    date: '2026-12-22T10:00:00.000Z',
+    decision: 'Drop the managed queue service for payments retries',
+    rationale:
+      'We agreed to accept the loss of queue isolation in exchange for lower operational cost and 40% lower p99 latency. This is a deliberate trade-off.',
+    structured: true,
+    people: [{ name: 'Min Park' }]
+  };
+  const described = {
+    date: '2026-12-22T11:00:00.000Z',
+    decision: 'We decided to keep idempotency keys for 24 hours instead of seven days while the migration is in progress.',
+    rationale:
+      '…worker still calls the managed queue service. It is linked to the architecture decision record and the meeting notes. We decided to keep idempotency keys for 24 hours instead of seven days while the migration is in progress. Decision log: see the…',
+    structured: false,
+    people: [{ name: 'Jane Doe' }]
+  };
+
+  // The latest source gives no reason: name the earlier decision that has one.
+  const body = buildTrailSummary([recorded, described], { issueKey: 'PAY-1' }).body;
+  assert.match(
+    body,
+    /recorded by Jane Doe\. Why “Drop the managed queue service for payments retries”: We agreed to accept the loss of queue isolation in exchange for lower operational cost and 40% lower p99 latency\. This is a deliberate trade-off\./
+  );
+  assert.doesNotMatch(body, /still calls|Decision log|…/);
+
+  // The latest decision carries its own reason.
+  assert.match(
+    buildTrailSummary([described, recorded], { issueKey: 'PAY-1' }).body,
+    / Why: We agreed to accept the loss of queue isolation/
+  );
+
+  // No reason anywhere: say nothing instead of quoting unrelated context.
+  assert.doesNotMatch(buildTrailSummary([described], { issueKey: 'PAY-1' }).body, /Why/);
+  assert.doesNotMatch(
+    buildTrailSummary([{ ...recorded, rationale: 'Not provided' }], { issueKey: 'PAY-1' }).body,
+    /Why/
+  );
+
+  // Free text with a stated reason is quoted without repeating the decision.
+  const freeText = {
+    ...described,
+    decision: 'We chose a shorter retention window.',
+    rationale: 'We chose a shorter retention window. This is because chargebacks arrive within 72 hours.'
+  };
+  assert.match(
+    buildTrailSummary([freeText], { issueKey: 'PAY-1' }).body,
+    / Why: This is because chargebacks arrive within 72 hours\./
+  );
 });
 
 test('buildTrailSummary returns a 30-second summary for empty and populated trails', () => {

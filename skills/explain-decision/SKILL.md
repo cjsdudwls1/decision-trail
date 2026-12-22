@@ -24,6 +24,7 @@ Use this skill when someone asks **why** a Jira issue is the way it is, who deci
    - If a decision has `reaffirmations` / `reconfirmedCount`, say where and when it was reconfirmed (the original decision is the earliest source).
    - Mention "who else knows" from `people[]` when the user asks who to talk to.
    - Offer the source links so the user can verify.
+   - Write people's names as plain text, exactly as returned. Do not turn a name into a link or a `/people/` address: some names come from text and have no Atlassian profile.
 5. **When asked "how do you know?"**, explain using `breakdownDetails` (for example: decision language "decided", ADR label, mentions `PAY-412`, recent update, explicit `[decision]` comment). Mention that extraction is deterministic and calls no LLM.
 6. **Respect gaps and errors.**
    - If `decisions` is empty, say no decision was recorded yet and suggest adding a `[decision]` comment or asking the Decision Finder agent / panel form to record one.
@@ -39,6 +40,6 @@ Use this skill when someone asks **why** a Jira issue is the way it is, who deci
 
 ## Recording a decision
 
-This skill is read-only. If the user wants to record a new decision, tell them they can use **Record a decision** in the Decision Trail issue panel, or ask the **Decision Finder** Rovo agent / an MCP client (tool `record_decision`) to do it. Never claim a decision was recorded unless a record tool returned a comment URL.
+This skill is read-only. If the user wants to record a new decision, tell them they can use **Record a decision** in the Decision Trail issue panel, or ask the **Decision Finder** Rovo agent / an MCP client (tool `record-decision`) to do it. Never claim a decision was recorded unless a record tool returned a comment URL.
 
 For the exact scoring rules and marker list, see [references/evidence-and-scoring.md](references/evidence-and-scoring.md).

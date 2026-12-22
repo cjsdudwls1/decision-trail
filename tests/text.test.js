@@ -72,4 +72,6 @@ test('truncate respects the maximum length', () => {
   assert.equal(truncate('short', 10), 'short');
   assert.equal(truncate('abcdefghijkl', 10).length, 10);
   assert.ok(truncate('abcdefghijkl', 10).endsWith('…'));
+  assert.equal(truncate('keep the idempotency keys', 15), 'keep the…');
+  assert.equal(truncate('keep the idempotency keys', 21), 'keep the idempotency…');
 });

@@ -11,7 +11,7 @@ Decision Trail exposes three tools through Atlassian's Forge MCP endpoint:
 https://mcp.atlassian.com/forge/<appId>
 ```
 
-`<appId>` is the UUID part of the Forge `app.id` (the judge preview app, not the Marketplace listing app).
+`<appId>` is the UUID part of the Forge `app.id` of the app installed on your site. For the shared `Decision Trail (Judge Preview)` app it is `af217c00-3cfb-426e-afd2-9df16fcf0c08`.
 
 ## Connect
 
@@ -27,7 +27,7 @@ A site or organisation admin must first enable the app's tools in **Atlassian Ad
 
 ## Tools
 
-### `get_decision_trail`
+### `get-decision-trail`
 
 Input: `{ "issueKey": "PAY-412" }`
 
@@ -35,15 +35,15 @@ Returns the top 3 decisions for the issue (oldest → newest) with `date`, `deci
 
 Use it when the user asks why an issue is designed a certain way, who decided it, what trade-off was accepted, or who else to ask.
 
-### `search_decisions`
+### `search-decisions`
 
-Input: `{ "query": "queue service", "limit": 10 }` (limit is optional, 1-50)
+Input: `{ "query": "queue service" }`
 
-Returns matching decisions across Jira issues/comments and Confluence pages with `issueKey`, `decision`, `rationale`, `date`, `sourceUrl`, and `people`.
+Returns up to 10 matching decisions across Jira issues/comments and Confluence pages with `issueKey`, `decision`, `rationale`, `date`, `sourceUrl`, and `people`.
 
 Use it when the user asks about a topic rather than a specific issue.
 
-### `record_decision`
+### `record-decision`
 
 Input: `{ "issueKey": "PAY-412", "decision": "Drop the managed queue service", "rationale": "Lower operational cost and p99 latency outweighed isolation." }`
 

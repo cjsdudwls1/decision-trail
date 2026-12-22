@@ -137,7 +137,8 @@ export function collapseWhitespace(text) {
 }
 
 /**
- * Truncate to at most `max` characters, adding an ellipsis when cut.
+ * Truncate to at most `max` characters, adding an ellipsis when cut. The cut
+ * moves back to a word boundary unless that would drop too much of the text.
  * @param {string} text
  * @param {number} max
  * @returns {string}
@@ -146,7 +147,12 @@ export function truncate(text, max) {
   const value = String(text ?? '');
   if (value.length <= max) return value;
   if (max <= 1) return '…';
-  return `${value.slice(0, max - 1).trimEnd()}…`;
+  let cut = value.slice(0, max - 1);
+  if (/\S/.test(value[max - 1])) {
+    const boundary = cut.search(/\s\S*$/);
+    if (boundary >= max / 2) cut = cut.slice(0, boundary);
+  }
+  return `${cut.trimEnd()}…`;
 }
 
 /**

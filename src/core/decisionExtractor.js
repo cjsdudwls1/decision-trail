@@ -12,7 +12,7 @@
  *   recency          : 0..2 (linear decay over 12 months)
  *   connection       : +3 direct link / +2 same component / +1 keyword match
  *   author role      : +1   (author is a known team lead, when supplied by TWG)
- *   explicit record  : +4   ([decision] comment or record_decision tool call)
+ *   explicit record  : +4   ([decision] comment or record-decision tool call)
  *   Jira history     : +1   (resolution field set in the changelog)
  */
 
@@ -163,7 +163,9 @@ export function findMarkers(sentence) {
 }
 
 /**
- * Extract the evidence snippet: ±`radius` characters around the marker.
+ * Extract the evidence snippet: up to `radius` characters on each side of the
+ * marker. A cut that lands inside a word moves inward to the nearest word
+ * boundary, so the snippet never starts or ends with part of a word.
  * @param {string} text
  * @param {number} markerIndex
  * @param {number} markerLength
@@ -173,8 +175,17 @@ export function findMarkers(sentence) {
 export function buildRationaleSnippet(text, markerIndex, markerLength, radius = 120) {
   const source = String(text ?? '');
   if (!source) return '';
-  const start = Math.max(0, markerIndex - radius);
-  const end = Math.min(source.length, markerIndex + markerLength + radius);
+  const markerEnd = Math.min(source.length, markerIndex + markerLength);
+  let start = Math.max(0, markerIndex - radius);
+  let end = Math.min(source.length, markerEnd + radius);
+  if (start > 0 && /\S/.test(source[start - 1])) {
+    const offset = source.slice(start, markerIndex).search(/\s/);
+    if (offset !== -1) start += offset;
+  }
+  if (end < source.length && /\S/.test(source[end])) {
+    const offset = source.slice(markerEnd, end).search(/\s\S*$/);
+    if (offset !== -1) end = markerEnd + offset;
+  }
   const snippet = collapseWhitespace(source.slice(start, end));
   return `${start > 0 ? '…' : ''}${snippet}${end < source.length ? '…' : ''}`;
 }
@@ -497,7 +508,7 @@ export function extractCandidatesFromDocument(doc, issueContext, options = {}) {
       evidence: {
         sentence: sentence.text,
         matchedMarkers: markers.map((m) => m.label),
-        rationaleRule: 'Snippet of ±120 characters around the first decision marker'
+        rationaleRule: 'Snippet of up to 120 characters on each side of the first decision marker, cut at word boundaries'
       }
     });
   });
@@ -506,7 +517,7 @@ export function extractCandidatesFromDocument(doc, issueContext, options = {}) {
 }
 
 /**
- * Parse a structured decision comment written by record_decision or by hand.
+ * Parse a structured decision comment written by record-decision or by hand.
  * Format:
  *   [decision] Decision: ...
  *   Rationale: ...
@@ -869,18 +880,66 @@ function stripFinalPeriod(text) {
   return collapseWhitespace(String(text ?? '')).replace(/\.$/, '');
 }
 
+const SUMMARY_REASON_MAX = 220;
+const REASON_LANGUAGE =
+  /\b(?:because|since|due\s+to|so\s+that|in\s+order\s+to|to\s+avoid|in\s+exchange\s+for|therefore)\b|때문|위해|이유/i;
+
 /**
- * Rationale for the summary, without repeating the decision sentence itself.
- * Returns '' when the evidence says nothing beyond the decision.
- * @param {{decision?: string, rationale?: string}} item
+ * The reason to quote in the summary, or '' when the source gives none.
+ *
+ * A recorded decision carries an explicit rationale, so that text is used. For
+ * free text only complete sentences that state a reason count; cut-off
+ * sentences and sentences that are decisions themselves are never quoted.
+ * @param {{decision?: string, rationale?: string, structured?: boolean}} item
  */
-function summaryRationale(item) {
-  let text = collapseWhitespace(String(item.rationale ?? '').replace(/^…/, ''));
-  const decision = stripFinalPeriod(item.decision);
-  if (decision && text.toLowerCase().startsWith(decision.toLowerCase())) {
-    text = text.slice(decision.length).replace(/^[\s.…]+/, '');
+function summaryReason(item) {
+  const rationale = collapseWhitespace(item?.rationale);
+  if (!rationale || /^not provided\.?$/i.test(rationale)) return '';
+
+  let sentences = splitSentences(rationale);
+  if (rationale.startsWith('…')) sentences = sentences.slice(1);
+  if (rationale.endsWith('…') && sentences.length > 1) sentences = sentences.slice(0, -1);
+
+  const decisionKey = stripFinalPeriod(normalizeDecisionText(item.decision)).toLowerCase();
+  sentences = sentences.filter(
+    (sentence) => stripFinalPeriod(normalizeDecisionText(sentence)).toLowerCase() !== decisionKey
+  );
+  if (!item.structured) {
+    sentences = sentences.filter(
+      (sentence) =>
+        !sentence.endsWith('…') && REASON_LANGUAGE.test(sentence) && findMarkers(sentence).length === 0
+    );
   }
-  return truncate(text, 150);
+
+  let reason = '';
+  for (const sentence of sentences) {
+    const next = reason ? `${reason} ${sentence}` : sentence;
+    if (next.length > SUMMARY_REASON_MAX) break;
+    reason = next;
+  }
+  return reason || truncate(sentences[0] ?? '', SUMMARY_REASON_MAX);
+}
+
+/** @param {string} text */
+function endSentence(text) {
+  return /[.!?…。]$/.test(text) ? text : `${text}.`;
+}
+
+/**
+ * The "why" sentence of the summary: the reason behind the latest decision,
+ * or, when its source gives none, the most recent earlier reason, named after
+ * the decision it belongs to.
+ * @param {Array<object>} decisions Oldest first.
+ */
+function buildWhySentence(decisions) {
+  for (let index = decisions.length - 1; index >= 0; index -= 1) {
+    const reason = summaryReason(decisions[index]);
+    if (!reason) continue;
+    return index === decisions.length - 1
+      ? `Why: ${endSentence(reason)}`
+      : `Why “${stripFinalPeriod(decisions[index].decision)}”: ${endSentence(reason)}`;
+  }
+  return '';
 }
 
 /**
@@ -906,7 +965,7 @@ export function buildTrailSummary(decisions, { issueKey }) {
     const names = unique(
       (last.people ?? []).map((person) => person.name).filter(Boolean)
     );
-    const rationale = summaryRationale(last);
+    const why = buildWhySentence(list);
     const reconfirmed = list.reduce((sum, item) => sum + (item.reconfirmedCount ?? 0), 0);
     const latest = `Latest (${formatDate(last.date)}): ${stripFinalPeriod(last.decision)}${
       names.length > 0 ? ` — recorded by ${names.join(', ')}` : ''
@@ -915,9 +974,7 @@ export function buildTrailSummary(decisions, { issueKey }) {
       list.length === 1
         ? latest
         : `Oldest (${formatDate(first.date)}): ${stripFinalPeriod(first.decision)}. ${latest}`;
-    if (rationale) {
-      body += ` Why: ${rationale}${/[.!?…]$/.test(rationale) ? '' : '.'}`;
-    }
+    if (why) body += ` ${why}`;
     if (reconfirmed > 0) {
       body += ` The trail also shows ${reconfirmed} later reconfirmation${reconfirmed === 1 ? '' : 's'}.`;
     }

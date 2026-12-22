@@ -1,21 +1,18 @@
 /**
  * MCP tool contracts for Decision Trail.
  *
- * The Forge `rovo:mcp` module exposes the same action keys that Rovo uses:
- *   get-decision-trail  -> tool get_decision_trail
- *   search-decisions    -> tool search_decisions
- *   record-decision     -> tool record_decision
+ * In production Atlassian's `rovo:mcp` endpoint
+ * (https://mcp.atlassian.com/forge/<appId>) serves the tools: it lists the
+ * actions declared in manifest.yml under their action keys and invokes the same
+ * functions that Rovo uses, so the app runs no MCP server of its own.
  *
- * This module supplies the JSON Schemas, argument validation, and the
- * CallToolResult envelope used by MCP-compatible clients (Claude Code, Cursor,
- * Rovo Studio custom agents). The network transport is Atlassian's rovo:mcp
- * endpoint (https://mcp.atlassian.com/forge/<appId>), so no server is needed here.
+ * This module mirrors that contract (tool names, input schemas, results) in
+ * plain JavaScript, so the test suite can check it without a Forge deployment.
  */
 
 export const MCP_TOOL_DEFINITIONS = Object.freeze([
   {
-    name: 'get_decision_trail',
-    actionKey: 'get-decision-trail',
+    name: 'get-decision-trail',
     title: 'Get decision trail',
     description:
       'Return the chronological decision trail for a Jira issue: date, one-line decision, rationale, source link, people, a 30-second summary, and who else knows.',
@@ -32,8 +29,7 @@ export const MCP_TOOL_DEFINITIONS = Object.freeze([
     }
   },
   {
-    name: 'search_decisions',
-    actionKey: 'search-decisions',
+    name: 'search-decisions',
     title: 'Search decisions',
     description:
       'Search decisions recorded in Jira issues, comments, and Confluence pages. Returns matching decisions with issue key, date, source link, and rationale.',
@@ -43,12 +39,6 @@ export const MCP_TOOL_DEFINITIONS = Object.freeze([
         query: {
           type: 'string',
           description: 'Words describing the decision to look for, for example "queue service".'
-        },
-        limit: {
-          type: 'integer',
-          description: 'Maximum number of results (1-50). Defaults to 10.',
-          minimum: 1,
-          maximum: 50
         }
       },
       required: ['query'],
@@ -56,8 +46,7 @@ export const MCP_TOOL_DEFINITIONS = Object.freeze([
     }
   },
   {
-    name: 'record_decision',
-    actionKey: 'record-decision',
+    name: 'record-decision',
     title: 'Record decision',
     description:
       'Record a decision on a Jira issue as a structured [decision] comment (and an issue entity property) so it appears in the issue decision trail immediately.',
@@ -83,13 +72,7 @@ export const MCP_TOOL_DEFINITIONS = Object.freeze([
   }
 ]);
 
-const NAME_LOOKUP = new Map();
-for (const definition of MCP_TOOL_DEFINITIONS) {
-  NAME_LOOKUP.set(definition.name, definition);
-  NAME_LOOKUP.set(definition.actionKey, definition);
-  NAME_LOOKUP.set(definition.actionKey.replace(/-/g, '_'), definition);
-  NAME_LOOKUP.set(definition.actionKey.replace(/_/g, '-'), definition);
-}
+const NAME_LOOKUP = new Map(MCP_TOOL_DEFINITIONS.map((definition) => [definition.name, definition]));
 
 /**
  * @param {string} name
@@ -124,15 +107,6 @@ function validateArgs(schema, args) {
     if (property.type === 'string' && typeof value !== 'string') {
       return `Input "${key}" must be a string.`;
     }
-    if (property.type === 'integer' && (!Number.isInteger(value) || typeof value !== 'number')) {
-      return `Input "${key}" must be an integer.`;
-    }
-    if (property.type === 'integer' && property.minimum != null && value < property.minimum) {
-      return `Input "${key}" must be at least ${property.minimum}.`;
-    }
-    if (property.type === 'integer' && property.maximum != null && value > property.maximum) {
-      return `Input "${key}" must be at most ${property.maximum}.`;
-    }
   }
   return null;
 }
@@ -158,7 +132,7 @@ export function createMcpToolset({ getTrail, searchDecisions, recordDecision }) 
 
     /**
      * Invoke a tool and return an MCP CallToolResult.
-     * @param {string} name Tool name (snake_case or the manifest action key).
+     * @param {string} name Tool name (the manifest action key).
      * @param {object} [args]
      * @param {object} [context] Invocation context (accountId, cloudId, ...)
      */
@@ -176,16 +150,13 @@ export function createMcpToolset({ getTrail, searchDecisions, recordDecision }) 
       try {
         let result;
         switch (definition.name) {
-          case 'get_decision_trail':
+          case 'get-decision-trail':
             result = await getTrail({ issueKey: args.issueKey }, context);
             break;
-          case 'search_decisions':
-            result = await searchDecisions(
-              { query: args.query, ...(args.limit != null ? { limit: args.limit } : {}) },
-              context
-            );
+          case 'search-decisions':
+            result = await searchDecisions({ query: args.query }, context);
             break;
-          case 'record_decision':
+          case 'record-decision':
             result = await recordDecision(
               {
                 issueKey: args.issueKey,

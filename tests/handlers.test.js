@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import ResolverModule from '@forge/resolver';
 import { createHandlers, resolveIssueKey } from '../src/handlers.js';
 import { InputError } from '../src/core/decisionService.js';
-import { MCP_TOOL_DEFINITIONS } from '../src/core/mcpTools.js';
 import * as indexModule from '../src/index.js';
 import { createFakeEnv } from './helpers/fakeAdapters.js';
 import { NOW } from './fixtures/sampleData.js';
@@ -100,15 +99,11 @@ test('Rovo action handlers accept inputs and issue context', async () => {
   await assert.rejects(() => handlers.recordDecision({ decision: 'No issue' }, {}), InputError);
 });
 
-test('MCP toolset lists the three tools and maps them to the manifest action keys', () => {
+test('MCP toolset lists the three tools under the manifest action keys', () => {
   const { handlers } = makeHandlers();
   const tools = handlers.mcp.listTools();
   assert.deepEqual(
     tools.map((tool) => tool.name),
-    ['get_decision_trail', 'search_decisions', 'record_decision']
-  );
-  assert.deepEqual(
-    MCP_TOOL_DEFINITIONS.map((tool) => tool.actionKey),
     ['get-decision-trail', 'search-decisions', 'record-decision']
   );
   for (const tool of tools) {
@@ -125,26 +120,21 @@ test('MCP callTool returns structured success results for all three tools', asyn
   const { handlers } = makeHandlers();
   const { mcp } = handlers;
 
-  const trail = await mcp.callTool('get_decision_trail', { issueKey: 'PAY-412' }, CONTEXT);
+  const trail = await mcp.callTool('get-decision-trail', { issueKey: 'PAY-412' }, CONTEXT);
   assert.equal(trail.isError, false);
   assert.equal(trail.structuredContent.issueKey, 'PAY-412');
   assert.equal(trail.structuredContent.decisions.length, 3);
   assert.equal(trail.content[0].type, 'text');
   assert.equal(JSON.parse(trail.content[0].text).issueKey, 'PAY-412');
 
-  // Manifest action-key aliases also resolve to the same tool.
-  const alias = await mcp.callTool('get-decision-trail', { issueKey: 'PAY-412' }, CONTEXT);
-  assert.equal(alias.isError, false);
-  assert.equal(alias.structuredContent.issueKey, 'PAY-412');
-
-  const search = await mcp.callTool('search_decisions', { query: 'queue', limit: 5 }, CONTEXT);
+  const search = await mcp.callTool('search-decisions', { query: 'queue' }, CONTEXT);
   assert.equal(search.isError, false);
   assert.equal(search.structuredContent.query, 'queue');
   assert.ok(search.structuredContent.results.length >= 1);
-  assert.ok(search.structuredContent.results.length <= 5);
+  assert.ok(search.structuredContent.results.length <= 10);
 
   const recorded = await mcp.callTool(
-    'record_decision',
+    'record-decision',
     { issueKey: 'PAY-412', decision: 'Drop managed queue service', rationale: 'Cheaper and lower latency.' },
     CONTEXT
   );
@@ -158,23 +148,19 @@ test('MCP callTool validates arguments and returns MCP error results', async () 
   const { handlers } = makeHandlers();
   const { mcp } = handlers;
 
-  const missingIssue = await mcp.callTool('get_decision_trail', {}, CONTEXT);
+  const missingIssue = await mcp.callTool('get-decision-trail', {}, CONTEXT);
   assert.equal(missingIssue.isError, true);
   assert.match(missingIssue.content[0].text, /Missing required input "issueKey"/);
 
-  const missingDecision = await mcp.callTool('record_decision', { issueKey: 'PAY-412' }, CONTEXT);
+  const missingDecision = await mcp.callTool('record-decision', { issueKey: 'PAY-412' }, CONTEXT);
   assert.equal(missingDecision.isError, true);
   assert.match(missingDecision.content[0].text, /Missing required input "decision"/);
 
-  const badType = await mcp.callTool('search_decisions', { query: 'queue', limit: 'five' }, CONTEXT);
+  const badType = await mcp.callTool('search-decisions', { query: 5 }, CONTEXT);
   assert.equal(badType.isError, true);
-  assert.match(badType.content[0].text, /must be an integer/);
+  assert.match(badType.content[0].text, /must be a string/);
 
-  const badLimit = await mcp.callTool('search_decisions', { query: 'queue', limit: 99 }, CONTEXT);
-  assert.equal(badLimit.isError, true);
-  assert.match(badLimit.content[0].text, /at most 50/);
-
-  const unknownInput = await mcp.callTool('get_decision_trail', { issueKey: 'PAY-412', foo: 'bar' }, CONTEXT);
+  const unknownInput = await mcp.callTool('get-decision-trail', { issueKey: 'PAY-412', foo: 'bar' }, CONTEXT);
   assert.equal(unknownInput.isError, true);
   assert.match(unknownInput.content[0].text, /Unknown input "foo"/);
 
@@ -182,11 +168,11 @@ test('MCP callTool validates arguments and returns MCP error results', async () 
   assert.equal(unknownTool.isError, true);
   assert.match(unknownTool.content[0].text, /Unknown Decision Trail tool/);
 
-  const invalidKey = await mcp.callTool('get_decision_trail', { issueKey: 'not-a-key' }, CONTEXT);
+  const invalidKey = await mcp.callTool('get-decision-trail', { issueKey: 'not-a-key' }, CONTEXT);
   assert.equal(invalidKey.isError, true);
   assert.match(invalidKey.content[0].text, /valid Jira issue key/);
 
-  const notFound = await mcp.callTool('get_decision_trail', { issueKey: 'ZZZ-999' }, CONTEXT);
+  const notFound = await mcp.callTool('get-decision-trail', { issueKey: 'ZZZ-999' }, CONTEXT);
   assert.equal(notFound.isError, true);
   assert.match(notFound.content[0].text, /was not found/);
 });

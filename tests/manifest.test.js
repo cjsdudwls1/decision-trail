@@ -123,6 +123,14 @@ test('Rovo actions map to functions and declare typed inputs', () => {
   assert.equal(find('get-decision-trail').actionVerb, 'GET');
   assert.equal(find('search-decisions').actionVerb, 'GET');
   assert.equal(find('record-decision').actionVerb, 'CREATE');
+  for (const tool of MCP_TOOL_DEFINITIONS) {
+    const { inputs } = find(tool.name);
+    assert.deepEqual(Object.keys(inputs), Object.keys(tool.inputSchema.properties));
+    assert.deepEqual(
+      Object.keys(inputs).filter((name) => inputs[name].required),
+      tool.inputSchema.required
+    );
+  }
   assert.deepEqual(Object.keys(find('get-decision-trail').inputs), ['issueKey']);
   assert.deepEqual(Object.keys(find('search-decisions').inputs), ['query']);
   assert.deepEqual(Object.keys(find('record-decision').inputs), ['issueKey', 'decision', 'rationale']);
@@ -199,7 +207,7 @@ test('rovo:mcp exposes exactly the three actions as tools', () => {
   for (const tool of mcp.tools) assert.ok(actionKeys.includes(tool), `MCP tool ${tool} must be an action key`);
   assert.deepEqual(
     [...mcp.tools].sort(),
-    MCP_TOOL_DEFINITIONS.map((tool) => tool.actionKey).sort()
+    MCP_TOOL_DEFINITIONS.map((tool) => tool.name).sort()
   );
 });
 
