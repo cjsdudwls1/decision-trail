@@ -11,6 +11,7 @@
 import {
   buildIssueContext,
   buildTrailSummary,
+  computeConnection,
   extractCandidatesFromDocument,
   extractStructuredCandidate,
   extractTrailFromDocuments,
@@ -333,7 +334,12 @@ export function createDecisionService({ jira, confluence, teamworkGraph, now = (
       const cql = buildConfluenceCql(issueContext);
       try {
         const rawPages = await confluence.searchDecisionPages(cql, { limit: 8, maxPages: 6 });
-        pageDocs = (rawPages ?? []).map(normalisePage).filter((page) => page.text);
+        // The CQL also returns every page labelled "adr"/"decision" on the site.
+        // Keep only pages with some connection to this issue, so another team's
+        // decisions never show up in its trail.
+        pageDocs = (rawPages ?? [])
+          .map(normalisePage)
+          .filter((page) => page.text && computeConnection({ doc: page, issueContext }).kind !== 'none');
       } catch (error) {
         warnings.push(
           `Confluence pages could not be searched (${describeError(error)}). Showing Jira decisions only.`
@@ -741,6 +747,7 @@ export function createDecisionService({ jira, confluence, teamworkGraph, now = (
           for (const page of content.pages) {
             try {
               const created = await confluence.createPage({
+                spaceId: space.id,
                 spaceKey: space.key,
                 title: page.title,
                 storageHtml: page.storageHtml,

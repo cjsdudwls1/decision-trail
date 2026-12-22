@@ -52,7 +52,7 @@ export function buildDemoContent({ issueKey, now }) {
 
   const pages = [
     {
-      title: 'ADR-004: Payments retry architecture',
+      title: `ADR-004: Payments retry architecture (${issueKey})`,
       labels: ['adr', 'decision'],
       paragraphs: [
         `Status: Accepted. Linked issue: ${issueKey}.`,
@@ -62,7 +62,7 @@ export function buildDemoContent({ issueKey, now }) {
       ]
     },
     {
-      title: 'Payments architecture meeting notes — November',
+      title: `Payments architecture meeting notes (${issueKey})`,
       labels: ['decision-log'],
       paragraphs: [
         `Attendees: Jane Doe, Min Park, Priya Rao. Linked issue: ${issueKey}.`,

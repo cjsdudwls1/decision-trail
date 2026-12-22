@@ -90,9 +90,9 @@ More detail: [`skills/explain-decision/references/evidence-and-scoring.md`](skil
 
 - Curated queries (Preview, read-only, as the invoking user):
   - `confluencePageContributors(id: ari:cloud:confluence:{cloudId}:page/{pageId})` → `AtlassianUser { id accountId name }`
-  - `jiraWorkItemHierarchy(id: ari:cloud:jira:{cloudId}:issue/{issueId}, kinds: [LINKED, BLOCKED_BY, BLOCKS])` → adjacent work items and their assignee/reporter
+  - `jiraWorkItemHierarchy(id: ari:cloud:jira:{cloudId}:issue/{issueId})` → adjacent work items and their assignee/reporter (no `kinds` argument: the gateway answers "not implemented yet" when it is set)
 - Queries are named `decisiontrail_PageContributors` / `decisiontrail_IssueNeighbours` (the gateway expects a `<company>_<operation>` name).
-- If `cloudId` is missing, HTTP fails, every query fails, or scopes are not granted, `teamworkGraph = { used: false, fallback: true, reason }` and people are built from Jira (assignee, reporter, commenters, history actors) and Confluence REST history (page editor, creator, contributors). The panel shows a **REST fallback** badge with the reason instead of failing.
+- If `cloudId` is missing, HTTP fails, every query fails, or scopes are not granted, `teamworkGraph = { used: false, fallback: true, reason }` and people are built from Jira (assignee, reporter, commenters, history actors) and the Confluence version history returned by search (page creator and last editor). The panel shows a **REST fallback** badge with the reason instead of failing.
 - Teamwork Graph requires **organisation-admin installation** and the granular scopes declared in the manifest (`read:graph:issue:jira`, `read:graph:page:confluence`, `read:graph:user:atlassian`).
 
 ### Zero-cost and privacy
@@ -179,10 +179,10 @@ forge install --site your-site.atlassian.net --product Jira
 Notes:
 
 - `forge register` replaces `ari:cloud:ecosystem::app/REPLACE_WITH_YOUR_APP_UUID` in `manifest.yml`. The app id is **not** committed.
-- `forge lint` is the authority on exact scope names; the manifest declares `read:jira-work`, `write:jira-work`, `read:jira-user`, `read:confluence-content.all`, `write:confluence-content`, `read:confluence-space.summary`, `search:confluence`, and the three granular Teamwork Graph scopes.
+- `forge lint` is the authority on exact scope names; the manifest declares `read:jira-work`, `write:jira-work`, `read:jira-user`, `read:confluence-content.all`, `write:confluence-content`, `read:space:confluence`, `write:page:confluence`, `search:confluence`, and the three granular Teamwork Graph scopes.
 - In the current Forge manifest reference the Rovo action module is written as `action:` (not `rovo:action:`); `rovo:agent.actions`, `rovo:skill.dependencies.tools`, and `rovo:mcp.tools` all reference those action keys.
 - Node runtime: `nodejs24.x`, `memoryMB: 256`, `architecture: arm64` (change if your site requires otherwise).
-- Confluence pages are optional. If your site does not grant the Confluence scopes, the app still works on Jira issue description, comments, and changelog.
+- Confluence pages are optional. To read or create them, install the app for Confluence as well (`forge install … --product Confluence`). If your site does not grant the Confluence scopes, the app still works on Jira issue description, comments, and changelog.
 - After deploying a change to `static/panel/src/app.js`, run `npm run build` before `forge deploy` so `app.bundle.js` is current.
 
 ### Try it on a blank site

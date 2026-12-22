@@ -170,169 +170,115 @@ const jira = {
 /* Confluence                                                         */
 /* ------------------------------------------------------------------ */
 
-async function fetchPageContributors(contentId, page) {
+const PAGE_EXPAND = 'content.body.storage,content.version,content.history,content.metadata.labels';
+
+function absoluteUrl(base, webui) {
+  if (!webui) return null;
+  return webui.startsWith('http') ? webui : `${base}${webui}`;
+}
+
+// REST fallback for the Teamwork Graph: the page's last editor and creator.
+function pageContributors(page) {
   const users = [];
-  const add = (user) => {
-    const normalised = normaliseUser(user);
-    if (!normalised) return;
-    const exists = users.some(
-      (item) =>
-        (normalised.accountId && item.accountId === normalised.accountId) ||
-        (!normalised.accountId && item.displayName === normalised.displayName)
+  for (const user of [page?.version?.by, page?.history?.createdBy].map(normaliseUser)) {
+    if (!user) continue;
+    const exists = users.some((item) =>
+      user.accountId ? item.accountId === user.accountId : item.displayName === user.displayName
     );
-    if (!exists) users.push(normalised);
-  };
-
-  // Reliable REST fallback: the page's last editor and creator.
-  add(page?.version?.by);
-  add(page?.history?.createdBy);
-
-  try {
-    const historyResponse = await api
-      .asUser()
-      .requestConfluence(route`/wiki/rest/api/content/${contentId}/history?expand=contributors`, {
-        headers: JSON_HEADERS
-      });
-    if (historyResponse.ok) {
-      const history = await historyResponse.json();
-      const contributors = history?.contributors;
-      if (Array.isArray(contributors)) {
-        contributors.forEach(add);
-      } else if (contributors && typeof contributors === 'object') {
-        const nestedUsers = contributors.users;
-        if (Array.isArray(nestedUsers)) nestedUsers.forEach(add);
-        else if (nestedUsers && typeof nestedUsers === 'object') {
-          Object.values(nestedUsers).forEach((entry) => {
-            if (Array.isArray(entry)) entry.forEach(add);
-            else add(entry);
-          });
-        }
-        if (Array.isArray(contributors.publishers)) contributors.publishers.forEach(add);
-      }
-      add(history?.createdBy);
-      add(history?.ownedBy);
-    }
-  } catch {
-    // Keep the version editor / creator fallback.
+    if (!exists) users.push(user);
   }
-
-  return users.slice(0, 15);
+  return users;
 }
 
 const confluence = {
   /**
-   * Run a CQL search and hydrate up to `maxPages` pages into plain-text docs.
+   * Run a CQL search and turn up to `maxPages` pages into plain-text docs.
+   * The body, version, history and labels are expanded in the search itself,
+   * because the v1 `GET /content/{id}` endpoints are no longer available.
    */
   async searchDecisionPages(cql, { limit = 8, maxPages = 6 } = {}) {
-    const searchResponse = await api
+    const response = await api
       .asUser()
-      .requestConfluence(route`/wiki/rest/api/search?cql=${cql}&limit=${limit}&expand=content.version`, {
+      .requestConfluence(route`/wiki/rest/api/search?cql=${cql}&limit=${limit}&expand=${PAGE_EXPAND}`, {
         headers: JSON_HEADERS
       });
-    if (!searchResponse.ok) throw await responseError('Confluence search', searchResponse);
-    const searchJson = await searchResponse.json();
-    const results = searchJson.results ?? [];
+    if (!response.ok) throw await responseError('Confluence search', response);
+    const json = await response.json();
+    const base = json?._links?.base ?? '';
 
     const pages = [];
     const seen = new Set();
-
-    for (const result of results) {
-      const contentId = result?.content?.id ?? result?.contentId;
-      if (!contentId || seen.has(String(contentId))) continue;
-      seen.add(String(contentId));
+    for (const result of json.results ?? []) {
+      const page = result?.content;
+      if (page?.id == null || seen.has(String(page.id))) continue;
+      seen.add(String(page.id));
       if (pages.length >= maxPages) break;
 
-      try {
-        const pageResponse = await api
-          .asUser()
-          .requestConfluence(
-            route`/wiki/rest/api/content/${contentId}?expand=body.storage,version,history,metadata.labels`,
-            { headers: JSON_HEADERS }
-          );
-        if (!pageResponse.ok) continue;
-        const page = await pageResponse.json();
-
-        const base = page?._links?.base ?? '';
-        const webui = page?._links?.webui ?? result?.url ?? '';
-        const url = webui ? (webui.startsWith('http') ? webui : `${base}${webui}`) : null;
-        const author =
-          normaliseUser(page?.version?.by) ??
-          normaliseUser(page?.history?.createdBy) ??
-          normaliseUser(result?.content?.version?.by);
-        const date =
-          page?.version?.when ?? page?.history?.createdDate ?? result?.content?.version?.when ?? null;
-        const labels = (page?.metadata?.labels?.results ?? []).map((label) => label?.name).filter(Boolean);
-        const contributors = await fetchPageContributors(contentId, page);
-
-        pages.push({
-          id: String(contentId),
-          title: page?.title ?? result?.content?.title ?? 'Confluence page',
-          url,
-          text: htmlToText(page?.body?.storage?.value ?? ''),
-          date,
-          author,
-          labels,
-          contributors
-        });
-      } catch {
-        // Skip a page that cannot be loaded; the rest of the trail still renders.
-      }
+      pages.push({
+        id: String(page.id),
+        title: page.title ?? 'Confluence page',
+        url: absoluteUrl(base, page._links?.webui ?? result?.url),
+        text: htmlToText(page.body?.storage?.value ?? ''),
+        date: page.version?.when ?? page.history?.createdDate ?? null,
+        author: normaliseUser(page.version?.by) ?? normaliseUser(page.history?.createdBy),
+        labels: (page.metadata?.labels?.results ?? []).map((label) => label?.name).filter(Boolean),
+        contributors: pageContributors(page)
+      });
     }
-
     return pages;
   },
 
   async findSpace() {
     const response = await api
       .asUser()
-      .requestConfluence(route`/wiki/rest/api/space?limit=50`, { headers: JSON_HEADERS });
+      .requestConfluence(route`/wiki/api/v2/spaces?type=global&status=current&limit=25`, {
+        headers: JSON_HEADERS
+      });
     if (!response.ok) throw await responseError('Listing Confluence spaces', response);
     const json = await response.json();
-    const spaces = (json.results ?? []).filter((space) => space?.key);
-    const target =
-      spaces.find((space) => space.type === 'global') ??
-      spaces.find((space) => !String(space.key).startsWith('~')) ??
-      null;
+    const target = (json.results ?? []).find((space) => space?.id != null && space?.key);
     if (!target) return null;
-    return { key: target.key, id: target.id ?? null, name: target.name ?? null };
+    return { key: target.key, id: String(target.id), name: target.name ?? null };
   },
 
-  async createPage({ spaceKey, title, storageHtml, labels = [] }) {
-    const payload = {
-      type: 'page',
-      title,
-      space: { key: spaceKey },
-      body: { storage: { value: storageHtml, representation: 'storage' } }
-    };
+  async createPage({ spaceId, title, storageHtml, labels = [] }) {
     const response = await api
       .asUser()
-      .requestConfluence(route`/wiki/rest/api/content`, {
+      .requestConfluence(route`/wiki/api/v2/pages`, {
         method: 'POST',
         headers: JSON_WRITE_HEADERS,
-        body: JSON.stringify(payload)
+        body: JSON.stringify({
+          spaceId,
+          status: 'current',
+          title,
+          body: { representation: 'storage', value: storageHtml }
+        })
       });
     if (!response.ok) throw await responseError(`Creating Confluence page "${title}"`, response);
     const json = await response.json();
 
-    const base = json?._links?.base ?? '';
-    const webui = json?._links?.webui ?? '';
-    const url = webui ? (webui.startsWith('http') ? webui : `${base}${webui}`) : null;
-
     if (json?.id != null && labels.length > 0) {
       try {
-        await api
+        // Confluence v2 has no "add label" endpoint, so labels still use v1.
+        const labelResponse = await api
           .asUser()
           .requestConfluence(route`/wiki/rest/api/content/${json.id}/label`, {
             method: 'POST',
             headers: JSON_WRITE_HEADERS,
             body: JSON.stringify(labels.map((name) => ({ prefix: 'global', name })))
           });
-      } catch {
+        if (!labelResponse.ok) throw await responseError('Labelling the page', labelResponse);
+      } catch (error) {
         // Labels are a nice-to-have; the page body still mentions the issue key.
+        console.warn(`[decision-trail] ${error.message}`);
       }
     }
 
-    return { id: json?.id != null ? String(json.id) : null, title: json?.title ?? title, url };
+    return {
+      id: json?.id != null ? String(json.id) : null,
+      title: json?.title ?? title,
+      url: absoluteUrl(json?._links?.base ?? '', json?._links?.webui)
+    };
   }
 };
 
@@ -358,8 +304,10 @@ export const PAGE_CONTRIBUTORS_QUERY = `query decisiontrail_PageContributors($pa
   }
 }`;
 
+// No `kinds` argument on purpose: the gateway answers any `kinds` filter with
+// "In evaluation not implemented yet", while the unfiltered query works.
 export const RELATED_ITEMS_QUERY = `query decisiontrail_IssueNeighbours($issueId: ID!) {
-  jiraWorkItemHierarchy(id: $issueId, kinds: [LINKED, BLOCKED_BY, BLOCKS], first: 25) {
+  jiraWorkItemHierarchy(id: $issueId, first: 25) {
     edges {
       node {
         ... on JiraWorkItem {
@@ -454,9 +402,9 @@ const teamworkGraph = {
     }
 
     if (issueId) {
+      const issueAri = `ari:cloud:jira:${cloudId}:issue/${issueId}`;
       attempted += 1;
       try {
-        const issueAri = `ari:cloud:jira:${cloudId}:issue/${issueId}`;
         const data = await runQuery(
           RELATED_ITEMS_QUERY,
           { issueId: issueAri },
@@ -480,7 +428,9 @@ const teamworkGraph = {
           }
         }
       } catch (error) {
-        warnings.push(`Teamwork Graph related work unavailable for ${issueKey ?? 'this issue'}: ${error.message}`);
+        warnings.push(
+          `Teamwork Graph related work unavailable for ${issueKey ?? 'this issue'}: ${error.message}`
+        );
       }
     }
 

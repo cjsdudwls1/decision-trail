@@ -356,6 +356,30 @@ test('loadDemoData succeeds with Jira-only when Confluence page creation fails',
   assert.ok(trail.decisions.some((decision) => decision.structured === true));
 });
 
+test('getDecisionTrail ignores decision pages that have no connection to the issue', async () => {
+  const env = createFakeEnv();
+  const service = makeService(env);
+  const demo = await service.loadDemoData({ projectKey: 'PAY' }, CONTEXT);
+  assert.equal(demo.created.pages.length, 2);
+
+  // An unrelated issue on the same site: the payments ADRs still match the
+  // label clause of the CQL, but nothing links them to this issue.
+  env.store.issues.set('MOBL-2', {
+    id: '10002',
+    key: 'MOBL-2',
+    self: 'https://demo.atlassian.net/rest/api/3/issue/10002',
+    fields: { summary: 'Mobile App Authentication', labels: [], components: [] }
+  });
+  const trail = await service.getDecisionTrail('MOBL-2', { context: CONTEXT });
+  assert.equal(trail.ok, true);
+  assert.deepEqual(trail.decisions, []);
+  assert.equal(trail.sources.scanned.confluencePages, 0);
+
+  // The demo issue itself keeps its linked pages.
+  const demoTrail = await service.getDecisionTrail(demo.issueKey, { context: CONTEXT });
+  assert.ok(demoTrail.decisions.some((decision) => decision.sourceType === 'confluence-page'));
+});
+
 test('loadDemoData requires a project key', async () => {
   const env = createFakeEnv();
   const service = makeService(env);

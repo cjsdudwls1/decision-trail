@@ -29,7 +29,7 @@ function walkFiles(dir) {
 test('manifest parses and declares the Forge app basics', () => {
   assert.equal(typeof manifest, 'object');
   assert.match(manifest.app.id, /^ari:cloud:ecosystem::app\//);
-  assert.equal(manifest.app.name, 'Decision Trail');
+  assert.equal(manifest.app.name, undefined, 'forge lint rejects app.name');
   assert.ok(['nodejs22.x', 'nodejs24.x', 'nodejs26.x'].includes(manifest.app.runtime.name));
   assert.ok(manifest.app.runtime.memoryMB >= 128 && manifest.app.runtime.memoryMB <= 1024);
   assert.ok(['arm64', 'x86_64'].includes(manifest.app.runtime.architecture));

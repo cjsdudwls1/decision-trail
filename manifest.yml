@@ -5,7 +5,6 @@
 # listing and for the judge preview app — see README "Marketplace app ID split".
 app:
   id: "ari:cloud:ecosystem::app/REPLACE_WITH_YOUR_APP_UUID"
-  name: Decision Trail
   runtime:
     name: nodejs24.x
     memoryMB: 256
@@ -25,7 +24,6 @@ modules:
       resource: main
       resolver:
         function: resolver
-      viewportSize: medium
       title: Decision Trail
       icon: resource:main;icon.svg
 
@@ -149,7 +147,8 @@ permissions:
     - read:jira-user
     - read:confluence-content.all
     - write:confluence-content
-    - read:confluence-space.summary
+    - read:space:confluence
+    - write:page:confluence
     - search:confluence
     - read:graph:issue:jira
     - read:graph:page:confluence

@@ -864,6 +864,25 @@ export function formatDate(dateInput) {
   return DATE_FORMATTER.format(date);
 }
 
+/** @param {unknown} text */
+function stripFinalPeriod(text) {
+  return collapseWhitespace(String(text ?? '')).replace(/\.$/, '');
+}
+
+/**
+ * Rationale for the summary, without repeating the decision sentence itself.
+ * Returns '' when the evidence says nothing beyond the decision.
+ * @param {{decision?: string, rationale?: string}} item
+ */
+function summaryRationale(item) {
+  let text = collapseWhitespace(String(item.rationale ?? '').replace(/^…/, ''));
+  const decision = stripFinalPeriod(item.decision);
+  if (decision && text.toLowerCase().startsWith(decision.toLowerCase())) {
+    text = text.slice(decision.length).replace(/^[\s.…]+/, '');
+  }
+  return truncate(text, 150);
+}
+
 /**
  * Build the deterministic "30-second summary" shown at the top of the panel
  * and returned to Rovo / MCP clients.
@@ -887,11 +906,18 @@ export function buildTrailSummary(decisions, { issueKey }) {
     const names = unique(
       (last.people ?? []).map((person) => person.name).filter(Boolean)
     );
-    const rationale = collapseWhitespace(String(last.rationale ?? '').replace(/^…|…$/g, ''));
+    const rationale = summaryRationale(last);
     const reconfirmed = list.reduce((sum, item) => sum + (item.reconfirmedCount ?? 0), 0);
-    body = `Oldest (${formatDate(first.date)}): ${first.decision}. Latest (${formatDate(last.date)}): ${last.decision}${
+    const latest = `Latest (${formatDate(last.date)}): ${stripFinalPeriod(last.decision)}${
       names.length > 0 ? ` — recorded by ${names.join(', ')}` : ''
-    }. Why: ${truncate(rationale, 150)}`;
+    }.`;
+    body =
+      list.length === 1
+        ? latest
+        : `Oldest (${formatDate(first.date)}): ${stripFinalPeriod(first.decision)}. ${latest}`;
+    if (rationale) {
+      body += ` Why: ${rationale}${/[.!?…]$/.test(rationale) ? '' : '.'}`;
+    }
     if (reconfirmed > 0) {
       body += ` The trail also shows ${reconfirmed} later reconfirmation${reconfirmed === 1 ? '' : 's'}.`;
     }

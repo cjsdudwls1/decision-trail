@@ -6189,6 +6189,8 @@ Please see https://iframe-resizer.com/upgrade for more details.
         year: "numeric",
         month: "short",
         day: "numeric",
+        // Same time zone as the server-built summary, so one decision never shows two dates.
+        timeZone: "UTC",
         ...withTime ? { hour: "2-digit", minute: "2-digit" } : {}
       }).format(date);
     } catch {
